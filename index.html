@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sakarya Yol Kusuru Bildirim Sistemi</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        body { margin: 0; font-family: 'Segoe UI', Tahoma, sans-serif; display: flex; height: 100vh; }
+        #harita { flex: 1; height: 100%; min-height: 260px; }
+        #panel {
+            width: 360px; padding: 18px; background: #1e293b; color: #f8fafc;
+            box-shadow: -2px 0 10px rgba(0,0,0,0.3); overflow-y: auto; box-sizing: border-box;
+        }
+        h2 { margin-top: 0; margin-bottom: 10px; font-size: 18px; color: #38bdf8; }
+        h3 { margin: 0 0 8px 0; font-size: 14px; color: #fbbf24; }
+        label { display: block; margin-top: 10px; font-size: 13px; color: #cbd5e1; }
+        input, select, textarea, button {
+            width: 100%; padding: 9px; margin-top: 5px; border-radius: 6px;
+            border: 1px solid #475569; background: #0f172a; color: #fff; box-sizing: border-box;
+        }
+        button {
+            margin-top: 14px; background: #0284c7; border: none; font-weight: bold;
+            cursor: pointer; transition: 0.2s;
+        }
+        button:hover { background: #0369a1; }
+        #konumBulBtn { margin-top: 0; margin-bottom: 10px; background: #16a34a; }
+        #konumBulBtn:hover { background: #15803d; }
+        .bilgi { font-size: 12px; background: #334155; padding: 9px; border-radius: 6px; margin-bottom: 10px; }
+        #durumMesaji { margin-top: 12px; font-size: 13px; color: #4ade80; word-break: break-word; }
+
+        .admin-kutu {
+            background: #0f172a; border: 1px solid #334155; border-radius: 8px;
+            padding: 12px; margin-bottom: 14px;
+        }
+        .admin-satir { display: flex; gap: 6px; align-items: center; }
+        .admin-satir input { margin-top: 0; flex: 1; }
+        .admin-satir button { margin-top: 0; width: auto; padding: 9px 12px; white-space: nowrap; }
+        .btn-giris { background: #d97706; }
+        .btn-giris:hover { background: #b45309; }
+        .btn-cikis { background: #475569; }
+        .btn-cikis:hover { background: #334155; }
+        .btn-guncelle { background: #16a34a; margin-top: 8px; }
+        .btn-guncelle:hover { background: #15803d; }
+        .btn-sil { background: #dc2626; margin-top: 8px; }
+        .btn-sil:hover { background: #b91c1c; }
+        .gizli { display: none; }
+
+        @media (max-width: 768px) {
+            body { flex-direction: column; height: auto; min-height: 100vh; }
+            #harita { flex: none; width: 100%; height: 42vh; min-height: 240px; }
+            #panel { width: 100%; height: auto; box-shadow: 0 -2px 10px rgba(0,0,0,0.3); padding: 16px; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="harita"></div>
+
+<div id="panel">
+    <!-- Admin Giriş ve Yönetim Alanı -->
+    <div class="admin-kutu">
+        <h3>Admin Paneli</h3>
+        <div id="adminGirisAlani" class="admin-satir">
+            <input type="password" id="adminSifreInput" placeholder="Admin şifresi (1234)">
+            <button type="button" id="adminGirisBtn" class="btn-giris">Giriş</button>
+        </div>
+
+        <div id="adminAktifAlani" class="gizli">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                <span style="font-size:12px; color:#4ade80;">● Admin modu aktif</span>
+                <button type="button" id="adminCikisBtn" class="btn-cikis" style="margin:0; width:auto; padding:5px 10px; font-size:12px;">Çıkış</button>
+            </div>
+            <div id="seciliKayitBilgi" style="font-size:12px; color:#cbd5e1; background:#1e293b; padding:8px; border-radius:6px;">
+                Haritadan düzenlemek veya silmek istediğiniz noktaya tıklayın.
+            </div>
+            <div id="adminIslemKontrolleri" class="gizli">
+                <label>Yeni Durum Seçin</label>
+                <select id="adminDurumSec">
+                    <option value="İnceleniyor">İnceleniyor</option>
+                    <option value="Ekiplere İletildi">Ekiplere İletildi</option>
+                    <option value="Onarıldı">Onarıldı</option>
+                    <option value="Reddedildi">Reddedildi</option>
+                </select>
+                <button type="button" id="adminDurumKaydetBtn" class="btn-guncelle">Durumu Güncelle</button>
+                <button type="button" id="adminKayitSilBtn" class="btn-sil">Seçili Kaydı Sil</button>
+            </div>
+        </div>
+    </div>
+
+    <h2>Sakarya Yol Kusuru Bildirimi</h2>
+    <div class="bilgi">Haritaya tıklayın veya aşağıdaki butonla mevcut konumunuzu otomatik alın.</div>
+
+    <button type="button" id="konumBulBtn">📍 Konumumu Bul ve İşaretle</button>
+
+    <form id="bildirimFormu">
+        <label>Enlem (Latitude)</label>
+        <input type="text" id="enlem" readonly required placeholder="Haritadan veya konumdan alın">
+
+        <label>Boylam (Longitude)</label>
+        <input type="text" id="boylam" readonly required placeholder="Haritadan veya konumdan alın">
+
+        <label>Kusur Türü</label>
+        <select id="kusur_turu">
+            <option value="Derin Çukur">Derin Çukur</option>
+            <option value="Çökmüş Rögar Kapağı">Çökmüş Rögar Kapağı</option>
+            <option value="Bozuk Asfalt Yaması">Bozuk Asfalt Yaması</option>
+            <option value="Yol Çökmesi / Dalgalanma">Yol Çökmesi / Dalgalanma</option>
+            <option value="Mazgal Eksikliği">Mazgal Eksikliği</option>
+        </select>
+
+        <label>Önem Seviyesi</label>
+        <select id="onem_seviyesi">
+            <option value="Düşük">Düşük</option>
+            <option value="Orta" selected>Orta</option>
+            <option value="Yüksek (Acil)">Yüksek (Acil)</option>
+        </select>
+
+        <label>Açıklama</label>
+        <textarea id="aciklama" rows="3" placeholder="Örn: Sağ şeritte lastik yarabilecek derinlikte çukur."></textarea>
+
+        <button type="submit" id="kaydetBtn">Bildirimi Kaydet</button>
+    </form>
+    <div id="durumMesaji"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    const harita = L.map('harita').setView([40.7569, 30.3783], 12);
+
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap katkıcıları',
+        maxZoom: 19
+    }).addTo(harita);
+
+    let secilenIsaretci = null;
+    let dogrulukDairesi = null;
+    const kayitliKatman = L.layerGroup().addTo(harita);
+
+    let adminSifre = sessionStorage.getItem('adminSifre') || '';
+    let seciliAdminKayit = null;
+
+    function adminArayuzuGuncelle() {
+        const girisAlani = document.getElementById('adminGirisAlani');
+        const aktifAlani = document.getElementById('adminAktifAlani');
+        if (adminSifre) {
+            girisAlani.classList.add('gizli');
+            aktifAlani.classList.remove('gizli');
+        } else {
+            girisAlani.classList.remove('gizli');
+            aktifAlani.classList.add('gizli');
+            seciliAdminKayit = null;
+            document.getElementById('adminIslemKontrolleri').classList.add('gizli');
+        }
+    }
+
+    function adminKayitSec(ozellikler) {
+        seciliAdminKayit = ozellikler;
+        const bilgiDiv = document.getElementById('seciliKayitBilgi');
+        const kontrollerDiv = document.getElementById('adminIslemKontrolleri');
+        const durumSelect = document.getElementById('adminDurumSec');
+
+        bilgiDiv.innerHTML = `<b>Seçili Kayıt:</b> #${ozellikler.id} - ${ozellikler.kusur_turu}<br><b>Mevcut Durum:</b> ${ozellikler.durum}`;
+        durumSelect.value = ozellikler.durum || 'İnceleniyor';
+        kontrollerDiv.classList.remove('gizli');
+    }
+
+    function noktaRengi(durum, onem) {
+        if (durum === 'Onarıldı') return '#22c55e';
+        if (durum === 'Reddedildi') return '#94a3b8';
+        if (durum === 'Ekiplere İletildi') return '#3b82f6';
+        if (onem === 'Yüksek (Acil)') return '#ef4444';
+        return '#f97316';
+    }
+
+    function konumuIsaretle(lat, lng, mesaj, dogrulukMetre = null) {
+        document.getElementById('enlem').value = lat.toFixed(6);
+        document.getElementById('boylam').value = lng.toFixed(6);
+
+        if (secilenIsaretci) harita.removeLayer(secilenIsaretci);
+        if (dogrulukDairesi) harita.removeLayer(dogrulukDairesi);
+
+        secilenIsaretci = L.marker([lat, lng]).addTo(harita)
+            .bindPopup(mesaj).openPopup();
+
+        if (dogrulukMetre) {
+            dogrulukDairesi = L.circle([lat, lng], {
+                radius: dogrulukMetre,
+                color: '#16a34a',
+                fillColor: '#22c55e',
+                fillOpacity: 0.15
+            }).addTo(harita);
+        }
+    }
+
+    harita.on('click', function(e) {
+        konumuIsaretle(e.latlng.lat, e.latlng.lng, "Seçilen bildirim konumu");
+    });
+
+    document.getElementById('konumBulBtn').addEventListener('click', function() {
+        const durum = document.getElementById('durumMesaji');
+
+        if (!navigator.geolocation) {
+            durum.style.color = "#f87171";
+            durum.textContent = "Tarayıcınız konum özelliğini desteklemiyor.";
+            return;
+        }
+
+        durum.style.color = "#38bdf8";
+        durum.textContent = "Konumunuz alınıyor...";
+
+        navigator.geolocation.getCurrentPosition(
+            function(pos) {
+                const lat = pos.coords.latitude;
+                const lng = pos.coords.longitude;
+                const acc = Math.round(pos.coords.accuracy);
+
+                harita.setView([lat, lng], 16);
+                konumuIsaretle(lat, lng, `Mevcut Konumunuz (±${acc} m)`, acc);
+
+                durum.style.color = "#4ade80";
+                durum.textContent = `Konum alındı (Hassasiyet: ±${acc} m).`;
+            },
+            function(err) {
+                durum.style.color = "#f87171";
+                if (err.code === 1) {
+                    durum.textContent = "Konum izni reddedildi. Tarayıcı ayarlarından izin verin.";
+                } else {
+                    durum.textContent = "Konum alınamadı. Haritadan manuel nokta seçebilirsiniz.";
+                }
+            },
+            { enableHighAccuracy: true, timeout: 10000 }
+        );
+    });
+
+    async function bildirimleriYukle() {
+        const durum = document.getElementById('durumMesaji');
+        try {
+            const yanit = await fetch('/api/bildirimler');
+            if (!yanit.ok) throw new Error(`Sunucu yanıtı: ${yanit.status}`);
+            const geojson = await yanit.json();
+
+            kayitliKatman.clearLayers();
+            L.geoJSON(geojson, {
+                pointToLayer: function(feature, latlng) {
+                    const p = feature.properties;
+                    return L.circleMarker(latlng, {
+                        radius: 9,
+                        fillColor: noktaRengi(p.durum, p.onem_seviyesi),
+                        color: '#ffffff',
+                        weight: 2,
+                        opacity: 1,
+                        fillOpacity: 0.9
+                    });
+                },
+                onEachFeature: function(feature, layer) {
+                    const p = feature.properties;
+                    layer.bindPopup(`
+                        <b>#${p.id} - ${p.kusur_turu}</b><br>
+                        <b>Bildiri Sayısı:</b> ${p.bildirim_sayisi || 1}<br>
+                        <b>Önem:</b> ${p.onem_seviyesi}<br>
+                        <b>Durum:</b> ${p.durum}<br>
+                        <b>İlk Tarih:</b> ${p.tarih}<br>
+                        <b>Son Bildirim:</b> ${p.son_bildirim_tarihi || p.tarih}<br>
+                        <i>${p.aciklama || ''}</i>
+                    `);
+
+                    layer.on('click', function() {
+                        if (adminSifre) {
+                            adminKayitSec(p);
+                        }
+                    });
+                }
+            }).addTo(kayitliKatman);
+        } catch (err) {
+            durum.style.color = "#f87171";
+            durum.textContent = `Kayıtlar yüklenemedi: ${err.message}`;
+        }
+    }
+
+    // Admin Giriş
+    document.getElementById('adminGirisBtn').addEventListener('click', async function() {
+        const sifre = document.getElementById('adminSifreInput').value;
+        const durum = document.getElementById('durumMesaji');
+
+        try {
+            const yanit = await fetch('/api/admin/giris', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ sifre })
+            });
+            const sonuc = await yanit.json();
+
+            if (yanit.ok) {
+                adminSifre = sifre;
+                sessionStorage.setItem('adminSifre', sifre);
+                document.getElementById('adminSifreInput').value = '';
+                adminArayuzuGuncelle();
+                durum.style.color = "#4ade80";
+                durum.textContent = "Admin girişi yapıldı. Haritadan bir nokta seçebilirsiniz.";
+            } else {
+                durum.style.color = "#f87171";
+                durum.textContent = sonuc.hata || "Şifre hatalı.";
+            }
+        } catch (err) {
+            durum.style.color = "#f87171";
+            durum.textContent = `Giriş hatası: ${err.message}`;
+        }
+    });
+
+    // Admin Çıkış
+    document.getElementById('adminCikisBtn').addEventListener('click', function() {
+        adminSifre = '';
+        sessionStorage.removeItem('adminSifre');
+        adminArayuzuGuncelle();
+        document.getElementById('seciliKayitBilgi').textContent = "Haritadan düzenlemek veya silmek istediğiniz noktaya tıklayın.";
+    });
+
+    // Admin Durum Güncelle
+    document.getElementById('adminDurumKaydetBtn').addEventListener('click', async function() {
+        if (!seciliAdminKayit || !adminSifre) return;
+        const yeniDurum = document.getElementById('adminDurumSec').value;
+        const durum = document.getElementById('durumMesaji');
+
+        try {
+            const yanit = await fetch(`/api/bildirimler/${seciliAdminKayit.id}`, {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'x-admin-sifre': adminSifre
+                },
+                body: JSON.stringify({ durum: yeniDurum })
+            });
+            const sonuc = await yanit.json();
+
+            if (yanit.ok) {
+                durum.style.color = "#4ade80";
+                durum.textContent = sonuc.mesaj;
+                seciliAdminKayit.durum = yeniDurum;
+                adminKayitSec(seciliAdminKayit);
+                await bildirimleriYukle();
+            } else {
+                durum.style.color = "#f87171";
+                durum.textContent = sonuc.hata || "Güncelleme başarısız.";
+            }
+        } catch (err) {
+            durum.style.color = "#f87171";
+            durum.textContent = `Bağlantı hatası: ${err.message}`;
+        }
+    });
+
+    // Admin Kayıt Sil
+    document.getElementById('adminKayitSilBtn').addEventListener('click', async function() {
+        if (!seciliAdminKayit || !adminSifre) return;
+        if (!confirm(`#${seciliAdminKayit.id} numaralı kaydı silmek istediğinize emin misiniz?`)) return;
+
+        const durum = document.getElementById('durumMesaji');
+
+        try {
+            const yanit = await fetch(`/api/bildirimler/${seciliAdminKayit.id}`, {
+                method: 'DELETE',
+                headers: { 'x-admin-sifre': adminSifre }
+            });
+            const sonuc = await yanit.json();
+
+            if (yanit.ok) {
+                durum.style.color = "#4ade80";
+                durum.textContent = sonuc.mesaj;
+                seciliAdminKayit = null;
+                document.getElementById('adminIslemKontrolleri').classList.add('gizli');
+                document.getElementById('seciliKayitBilgi').textContent = "Kayıt silindi. Başka bir nokta seçebilirsiniz.";
+                await bildirimleriYukle();
+            } else {
+                durum.style.color = "#f87171";
+                durum.textContent = sonuc.hata || "Silme başarısız.";
+            }
+        } catch (err) {
+            durum.style.color = "#f87171";
+            durum.textContent = `Bağlantı hatası: ${err.message}`;
+        }
+    });
+
+    document.getElementById('bildirimFormu').addEventListener('submit', async function(e) {
+        e.preventDefault();
+        const durum = document.getElementById('durumMesaji');
+        const kaydetBtn = document.getElementById('kaydetBtn');
+
+        const veri = {
+            enlem: document.getElementById('enlem').value,
+            boylam: document.getElementById('boylam').value,
+            kusur_turu: document.getElementById('kusur_turu').value,
+            onem_seviyesi: document.getElementById('onem_seviyesi').value,
+            aciklama: document.getElementById('aciklama').value
+        };
+
+        if (!veri.enlem || !veri.boylam) {
+            durum.style.color = "#f87171";
+            durum.textContent = "Önce haritadan bir nokta seçin veya konumunuzu bulun.";
+            return;
+        }
+
+        kaydetBtn.disabled = true;
+        durum.style.color = "#38bdf8";
+        durum.textContent = "Kaydediliyor...";
+
+        try {
+            const yanit = await fetch('/api/bildirimler', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(veri)
+            });
+
+            const sonuc = await yanit.json().catch(() => ({}));
+
+            if (yanit.ok) {
+                durum.style.color = sonuc.birlesme ? "#38bdf8" : "#4ade80";
+                durum.textContent = sonuc.mesaj || "Bildirim kaydedildi.";
+                document.getElementById('aciklama').value = "";
+                document.getElementById('enlem').value = "";
+                document.getElementById('boylam').value = "";
+                if (secilenIsaretci) harita.removeLayer(secilenIsaretci);
+                if (dogrulukDairesi) harita.removeLayer(dogrulukDairesi);
+                await bildirimleriYukle();
+            } else {
+                durum.style.color = "#f87171";
+                durum.textContent = sonuc.hata || `Kayıt başarısız (Kod: ${yanit.status}).`;
+            }
+        } catch (err) {
+            durum.style.color = "#f87171";
+            durum.textContent = `Bağlantı hatası: ${err.message}`;
+        } finally {
+            kaydetBtn.disabled = false;
+        }
+    });
+
+    adminArayuzuGuncelle();
+    bildirimleriYukle();
+</script>
+</body>
+</html>
