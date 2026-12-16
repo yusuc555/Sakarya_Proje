@@ -6,6 +6,7 @@ const { Pool } = require('pg');
 const app = express();
 const PORT = process.env.PORT || 3000;
 const BIRLESTIRME_MESAFESI_METRE = 10;
+const ADMIN_SIFRE = process.env.ADMIN_SIFRE || '1234';
 
 const NEON_DATABASE_URL =
     process.env.DATABASE_URL ||
@@ -25,6 +26,23 @@ const onemOnceligi = {
     "Orta": 2,
     "Yüksek (Acil)": 3
 };
+
+function adminYetkiKontrol(req, res, next) {
+    const gelenSifre = req.headers['x-admin-sifre'];
+    if (!gelenSifre || gelenSifre !== ADMIN_SIFRE) {
+        return res.status(401).json({ hata: 'Yetkisiz işlem. Lütfen admin girişi yapın.' });
+    }
+    next();
+}
+
+// Admin şifre doğrulama
+app.post('/api/admin/giris', (req, res) => {
+    const { sifre } = req.body;
+    if (sifre === ADMIN_SIFRE) {
+        return res.json({ basarili: true, mesaj: 'Admin girişi başarılı.' });
+    }
+    return res.status(401).json({ basarili: false, hata: 'Hatalı admin şifresi!' });
+});
 
 // Kayıtları PostGIS'ten GeoJSON formatında getir
 app.get('/api/bildirimler', async (req, res) => {
@@ -80,7 +98,6 @@ app.post('/api/bildirimler', async (req, res) => {
         await client.query('BEGIN');
         const simdi = new Date();
 
-        // 10 metre mesafedeki en yakın kaydı PostGIS ile bul
         const yakinSorgu = `
             SELECT id, kusur_turu, onem_seviyesi, bildirim_sayisi, aciklama, durum, tarih, son_bildirim_tarihi,
                    ST_Distance(
@@ -145,7 +162,6 @@ app.post('/api/bildirimler', async (req, res) => {
             });
         }
 
-        // 10 metre yakınında kayıt yoksa yeni nokta ekle
         const ekleSorgu = `
             INSERT INTO yol_kusurlari
                 (kusur_turu, onem_seviyesi, bildirim_sayisi, aciklama, durum, tarih, son_bildirim_tarihi, geom)
@@ -175,6 +191,50 @@ app.post('/api/bildirimler', async (req, res) => {
         res.status(500).json({ hata: 'Kayıt veritabanına yazılamadı.' });
     } finally {
         client.release();
+    }
+});
+
+// Admin: Kayıt durumunu güncelle
+app.patch('/api/bildirimler/:id', adminYetkiKontrol, async (req, res) => {
+    const id = parseInt(req.params.id, 10);
+    const { durum } = req.body;
+    const gecerliDurumlar = ['İnceleniyor', 'Ekiplere İletildi', 'Onarıldı', 'Reddedildi'];
+
+    if (Number.isNaN(id) || !gecerliDurumlar.includes(durum)) {
+        return res.status(400).json({ hata: 'Geçersiz kayıt ID veya durum değeri.' });
+    }
+
+    try {
+        const { rowCount } = await pool.query(
+            'UPDATE yol_kusurlari SET durum = $1 WHERE id = $2',
+            [durum, id]
+        );
+        if (rowCount === 0) {
+            return res.status(404).json({ hata: 'Kayıt bulunamadı.' });
+        }
+        res.json({ mesaj: `#${id} numaralı kaydın durumu "${durum}" olarak güncellendi.` });
+    } catch (err) {
+        console.error('PATCH /api/bildirimler hatası:', err);
+        res.status(500).json({ hata: 'Durum güncellenemedi.' });
+    }
+});
+
+// Admin: Kaydı sil
+app.delete('/api/bildirimler/:id', adminYetkiKontrol, async (req, res) => {
+    const id = parseInt(req.params.id, 10);
+    if (Number.isNaN(id)) {
+        return res.status(400).json({ hata: 'Geçersiz kayıt ID.' });
+    }
+
+    try {
+        const { rowCount } = await pool.query('DELETE FROM yol_kusurlari WHERE id = $1', [id]);
+        if (rowCount === 0) {
+            return res.status(404).json({ hata: 'Kayıt bulunamadı.' });
+        }
+        res.json({ mesaj: `#${id} numaralı kayıt veritabanından silindi.` });
+    } catch (err) {
+        console.error('DELETE /api/bildirimler hatası:', err);
+        res.status(500).json({ hata: 'Kayıt silinemedi.' });
     }
 });
 
