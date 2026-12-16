@@ -6,7 +6,7 @@ const { Pool } = require('pg');
 const app = express();
 const PORT = process.env.PORT || 3000;
 const BIRLESTIRME_MESAFESI_METRE = 10;
-const ADMIN_SIFRE = process.env.ADMIN_SIFRE || '1234';
+const ADMIN_SIFRE = process.env.ADMIN_SIFRE || '5454';
 
 const NEON_DATABASE_URL =
     process.env.DATABASE_URL ||
