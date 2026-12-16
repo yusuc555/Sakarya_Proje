@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sakarya Yol Kusuru Bildirim Sistemi</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        body { margin: 0; font-family: 'Segoe UI', Tahoma, sans-serif; display: flex; height: 100vh; }
+        #harita { flex: 1; height: 100%; min-height: 260px; }
+        #panel {
+            width: 340px; padding: 20px; background: #1e293b; color: #f8fafc;
+            box-shadow: -2px 0 10px rgba(0,0,0,0.3); overflow-y: auto; box-sizing: border-box;
+        }
+        h2 { margin-top: 0; font-size: 18px; color: #38bdf8; }
+        label { display: block; margin-top: 12px; font-size: 13px; color: #cbd5e1; }
+        input, select, textarea, button {
+            width: 100%; padding: 9px; margin-top: 5px; border-radius: 6px;
+            border: 1px solid #475569; background: #0f172a; color: #fff; box-sizing: border-box;
+        }
+        button {
+            margin-top: 18px; background: #0284c7; border: none; font-weight: bold;
+            cursor: pointer; transition: 0.2s;
+        }
+        button:hover { background: #0369a1; }
+        #konumBulBtn {
+            margin-top: 0; margin-bottom: 12px; background: #16a34a;
+        }
+        #konumBulBtn:hover { background: #15803d; }
+        .bilgi { font-size: 12px; background: #334155; padding: 10px; border-radius: 6px; margin-bottom: 10px; }
+        #durumMesaji { margin-top: 12px; font-size: 13px; color: #4ade80; word-break: break-word; }
+
+        @media (max-width: 768px) {
+            body { flex-direction: column; height: auto; min-height: 100vh; }
+            #harita { flex: none; width: 100%; height: 42vh; min-height: 240px; }
+            #panel { width: 100%; height: auto; box-shadow: 0 -2px 10px rgba(0,0,0,0.3); padding: 16px; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="harita"></div>
+
+<div id="panel">
+    <h2>Sakarya Yol Kusuru Bildirimi</h2>
+    <div class="bilgi">Haritaya tıklayın veya aşağıdaki butonla mevcut konumunuzu otomatik alın.</div>
+
+    <button type="button" id="konumBulBtn">📍 Konumumu Bul ve İşaretle</button>
+
+    <form id="bildirimFormu">
+        <label>Enlem (Latitude)</label>
+        <input type="text" id="enlem" readonly required placeholder="Haritadan veya konumdan alın">
+
+        <label>Boylam (Longitude)</label>
+        <input type="text" id="boylam" readonly required placeholder="Haritadan veya konumdan alın">
+
+        <label>Kusur Türü</label>
+        <select id="kusur_turu">
+            <option value="Derin Çukur">Derin Çukur</option>
+            <option value="Çökmüş Rögar Kapağı">Çökmüş Rögar Kapağı</option>
+            <option value="Bozuk Asfalt Yaması">Bozuk Asfalt Yaması</option>
+            <option value="Yol Çökmesi / Dalgalanma">Yol Çökmesi / Dalgalanma</option>
+            <option value="Mazgal Eksikliği">Mazgal Eksikliği</option>
+        </select>
+
+        <label>Önem Seviyesi</label>
+        <select id="onem_seviyesi">
+            <option value="Düşük">Düşük</option>
+            <option value="Orta" selected>Orta</option>
+            <option value="Yüksek (Acil)">Yüksek (Acil)</option>
+        </select>
+
+        <label>Açıklama</label>
+        <textarea id="aciklama" rows="3" placeholder="Örn: Sağ şeritte lastik yarabilecek derinlikte çukur."></textarea>
+
+        <button type="submit" id="kaydetBtn">Bildirimi Kaydet</button>
+    </form>
+    <div id="durumMesaji"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    const harita = L.map('harita').setView([40.7569, 30.3783], 12);
+
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap katkıcıları',
+        maxZoom: 19
+    }).addTo(harita);
+
+    let secilenIsaretci = null;
+    let dogrulukDairesi = null;
+    const kayitliKatman = L.layerGroup().addTo(harita);
+
+    function konumuIsaretle(lat, lng, mesaj, dogrulukMetre = null) {
+        document.getElementById('enlem').value = lat.toFixed(6);
+        document.getElementById('boylam').value = lng.toFixed(6);
+
+        if (secilenIsaretci) harita.removeLayer(secilenIsaretci);
+        if (dogrulukDairesi) harita.removeLayer(dogrulukDairesi);
+
+        secilenIsaretci = L.marker([lat, lng]).addTo(harita)
+            .bindPopup(mesaj).openPopup();
+
+        if (dogrulukMetre) {
+            dogrulukDairesi = L.circle([lat, lng], {
+                radius: dogrulukMetre,
+                color: '#16a34a',
+                fillColor: '#22c55e',
+                fillOpacity: 0.15
+            }).addTo(harita);
+        }
+    }
+
+    harita.on('click', function(e) {
+        konumuIsaretle(e.latlng.lat, e.latlng.lng, "Seçilen bildirim konumu");
+    });
+
+    document.getElementById('konumBulBtn').addEventListener('click', function() {
+        const durum = document.getElementById('durumMesaji');
+
+        if (!navigator.geolocation) {
+            durum.style.color = "#f87171";
+            durum.textContent = "Tarayıcınız konum özelliğini desteklemiyor.";
+            return;
+        }
+
+        durum.style.color = "#38bdf8";
+        durum.textContent = "Konumunuz alınıyor...";
+
+        navigator.geolocation.getCurrentPosition(
+            function(pos) {
+                const lat = pos.coords.latitude;
+                const lng = pos.coords.longitude;
+                const acc = Math.round(pos.coords.accuracy);
+
+                harita.setView([lat, lng], 16);
+                konumuIsaretle(lat, lng, `Mevcut Konumunuz (±${acc} m)`, acc);
+
+                durum.style.color = "#4ade80";
+                durum.textContent = `Konum alındı (Hassasiyet: ±${acc} m).`;
+            },
+            function(err) {
+                durum.style.color = "#f87171";
+                if (err.code === 1) {
+                    durum.textContent = "Konum izni reddedildi. Tarayıcı ayarlarından izin verin.";
+                } else {
+                    durum.textContent = "Konum alınamadı. Haritadan manuel nokta seçebilirsiniz.";
+                }
+            },
+            { enableHighAccuracy: true, timeout: 10000 }
+        );
+    });
+
+    async function bildirimleriYukle() {
+        const durum = document.getElementById('durumMesaji');
+        try {
+            const yanit = await fetch('/api/bildirimler');
+            if (!yanit.ok) {
+                throw new Error(`Sunucu yanıtı: ${yanit.status}`);
+            }
+            const geojson = await yanit.json();
+
+            kayitliKatman.clearLayers();
+            L.geoJSON(geojson, {
+                onEachFeature: function(feature, layer) {
+                    const p = feature.properties;
+                    layer.bindPopup(`
+                        <b>#${p.id} - ${p.kusur_turu}</b><br>
+                        <b>Bildiri Sayısı:</b> ${p.bildirim_sayisi || 1}<br>
+                        <b>Önem:</b> ${p.onem_seviyesi}<br>
+                        <b>Durum:</b> ${p.durum}<br>
+                        <b>İlk Tarih:</b> ${p.tarih}<br>
+                        <b>Son Bildirim:</b> ${p.son_bildirim_tarihi || p.tarih}<br>
+                        <i>${p.aciklama || ''}</i>
+                    `);
+                }
+            }).addTo(kayitliKatman);
+        } catch (err) {
+            durum.style.color = "#f87171";
+            durum.textContent = `Kayıtlar yüklenemedi: ${err.message}`;
+        }
+    }
+
+    document.getElementById('bildirimFormu').addEventListener('submit', async function(e) {
+        e.preventDefault();
+        const durum = document.getElementById('durumMesaji');
+        const kaydetBtn = document.getElementById('kaydetBtn');
+
+        const veri = {
+            enlem: document.getElementById('enlem').value,
+            boylam: document.getElementById('boylam').value,
+            kusur_turu: document.getElementById('kusur_turu').value,
+            onem_seviyesi: document.getElementById('onem_seviyesi').value,
+            aciklama: document.getElementById('aciklama').value
+        };
+
+        if (!veri.enlem || !veri.boylam) {
+            durum.style.color = "#f87171";
+            durum.textContent = "Önce haritadan bir nokta seçin veya konumunuzu bulun.";
+            return;
+        }
+
+        kaydetBtn.disabled = true;
+        durum.style.color = "#38bdf8";
+        durum.textContent = "Kaydediliyor...";
+
+        try {
+            const yanit = await fetch('/api/bildirimler', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(veri)
+            });
+
+            const sonuc = await yanit.json().catch(() => ({}));
+
+            if (yanit.ok) {
+                durum.style.color = sonuc.birlesme ? "#38bdf8" : "#4ade80";
+                durum.textContent = sonuc.mesaj || "Bildirim kaydedildi.";
+                document.getElementById('aciklama').value = "";
+                document.getElementById('enlem').value = "";
+                document.getElementById('boylam').value = "";
+                if (secilenIsaretci) harita.removeLayer(secilenIsaretci);
+                if (dogrulukDairesi) harita.removeLayer(dogrulukDairesi);
+                await bildirimleriYukle();
+            } else {
+                durum.style.color = "#f87171";
+                durum.textContent = sonuc.hata || `Kayıt başarısız (Kod: ${yanit.status}).`;
+            }
+        } catch (err) {
+            durum.style.color = "#f87171";
+            durum.textContent = `Bağlantı hatası: ${err.message}`;
+        } finally {
+            kaydetBtn.disabled = false;
+        }
+    });
+
+    bildirimleriYukle();
+</script>
+</body>
+</html>
