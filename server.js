@@ -78,7 +78,7 @@ app.post('/api/bildirimler', async (req, res) => {
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
-        const simdi = new Date().toLocaleString('tr-TR');
+        const simdi = new Date();
 
         // 10 metre mesafedeki en yakın kaydı PostGIS ile bul
         const yakinSorgu = `
@@ -179,5 +179,5 @@ app.post('/api/bildirimler', async (req, res) => {
 });
 
 app.listen(PORT, () => {
-    console.log(`Sunucu çalışıyor: http://localhost:${PORT}`);
+    console.log(`Sunucu ${PORT} portunda çalışıyor`);
 });
