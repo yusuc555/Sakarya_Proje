@@ -11,13 +11,10 @@ const OTURUM_SURESI_MS = 8 * 60 * 60 * 1000;
 const MAX_DENEME = 5;
 const KILIT_SURESI_MS = 15 * 60 * 1000;
 
-const DATABASE_URL = process.env.DATABASE_URL;
-const ADMIN_SIFRE = process.env.ADMIN_SIFRE;
-
-if (!DATABASE_URL || !ADMIN_SIFRE) {
-    console.error('HATA: DATABASE_URL ve ADMIN_SIFRE ortam değişkenleri tanımlanmalı.');
-    process.exit(1);
-}
+const DATABASE_URL =
+    process.env.DATABASE_URL ||
+    'postgresql://neondb_owner:npg_WvVmQ2wBTK8u@ep-nameless-truth-bgdkwn0x-pooler.c-9.eu-central-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require';
+const ADMIN_SIFRE = process.env.ADMIN_SIFRE || '5454';
 
 const GECERLI_DURUMLAR = ['Beklemede', 'İnceleniyor', 'Ekiplere İletildi', 'Onarıldı', 'Reddedildi'];
 const GECERLI_KUSUR_TURLERI = [
@@ -36,7 +33,7 @@ const pool = new Pool({
 });
 
 // Oturum ve deneme takibi (bellekte)
-const oturumlar = new Map();   // token -> bitiş zamanı
+const oturumlar = new Map();          // token -> bitiş zamanı
 const basarisizDenemeler = new Map(); // ip -> { sayi, kilitBitis }
 
 function tokenUret() {
