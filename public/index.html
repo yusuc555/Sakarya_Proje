@@ -118,12 +118,6 @@
             box-shadow: 0 2px 8px rgba(0,0,0,0.45);
         }
         .pin img { width: 30px; height: 30px; object-fit: contain; }
-        .pin.acil { animation: nabiz 1.6s infinite; }
-        @keyframes nabiz {
-            0% { box-shadow: 0 0 0 0 rgba(239,68,68,.7); }
-            70% { box-shadow: 0 0 0 14px rgba(239,68,68,0); }
-            100% { box-shadow: 0 0 0 0 rgba(239,68,68,0); }
-        }
         .leaflet-popup-content-wrapper { border-radius: 10px; }
         .popup-baslik { font-weight: 700; color: #0f172a; margin-bottom: 4px; }
         .popup-satir { font-size: 12px; color: #334155; margin: 2px 0; }
@@ -149,7 +143,7 @@
         <div class="logo">🛣️</div>
         <h2>Sakarya Yol Kusuru Bildirimi</h2>
     </div>
-    <div class="alt-baslik">Bozuk yolu görün, konumunu işaretleyin, bildirin.</div>
+    <div class="alt-baslik">Bozuk yolu görün, konumunuzu işaretleyin, bildirin.</div>
 
     <div class="istatistik">
         <div><b id="istToplam">0</b><span>Toplam</span></div>
@@ -234,7 +228,6 @@
         { ad: 'Yol Çökmesi / Dalgalanma', ikon: 'img/YolCokmesi.png' },
         { ad: 'Mazgal Eksikliği', ikon: 'img/EksikMazgal.png' }
     ];
-    const ONCELIKLI_IKON = 'img/OncelikliKusur.png';
     const VARSAYILAN_IKON = 'img/DerinCukur.png';
 
     function ikonYolu(turAdi) {
@@ -255,10 +248,6 @@
         if (onem === 'Yüksek (Acil)') return '#ef4444';
         if (onem === 'Düşük') return '#eab308';
         return '#f97316';
-    }
-
-    function durumRozetRengi(durum, onem) {
-        return durumRengi(durum, onem);
     }
 
     // ---------- Harita ----------
@@ -355,11 +344,9 @@
     // ---------- Kayıtları yükle ----------
     function markerIkonu(p) {
         const renk = durumRengi(p.durum, p.onem_seviyesi);
-        const acil = p.onem_seviyesi === 'Yüksek (Acil)' && p.durum !== 'Onarıldı';
-        const ikon = acil ? ONCELIKLI_IKON : ikonYolu(p.kusur_turu);
         return L.divIcon({
             className: 'kusur-ikon',
-            html: `<div class="pin${acil ? ' acil' : ''}" style="border-color:${renk}"><img src="${ikon}" alt=""></div>`,
+            html: `<div class="pin" style="border-color:${renk}"><img src="${ikonYolu(p.kusur_turu)}" alt=""></div>`,
             iconSize: [44, 44],
             iconAnchor: [22, 22],
             popupAnchor: [0, -24]
@@ -367,7 +354,7 @@
     }
 
     function popupHtml(p) {
-        const renk = durumRozetRengi(p.durum, p.onem_seviyesi);
+        const renk = durumRengi(p.durum, p.onem_seviyesi);
         return `
             <div class="popup-baslik">#${esc(p.id)} · ${esc(p.kusur_turu)}</div>
             <span class="rozet" style="background:${renk}">${esc(p.durum)}</span>
